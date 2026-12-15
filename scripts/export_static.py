@@ -26,7 +26,13 @@ def exportar_docs() -> None:
     docs_dir.mkdir(parents=True, exist_ok=True)
 
     # Copiar HTML principal y recursos estáticos
-    shutil.copy2(ROOT / "templates" / "index.html", docs_dir / "index.html")
+    # Versión en los enlaces a JS/CSS: así los navegadores no usan una copia vieja guardada
+    # (GitHub Pages permite guardar archivos hasta 10 minutos) tras cada publicación.
+    version = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
+    html = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
+    for recurso in ("static/js/app.js", "static/css/styles.css"):
+        html = html.replace(f'"{recurso}"', f'"{recurso}?v={version}"')
+    (docs_dir / "index.html").write_text(html, encoding="utf-8")
     shutil.copytree(ROOT / "static", docs_dir / "static")
 
     # Exportar bundle JSON con base verificada
