@@ -13,6 +13,8 @@ const ESTADO = {
   capaMunicipios: null,
   capaMarcadores: null,
   capaCalor: null,
+  capaCoca: null,
+  datosCoca: null,
   capaJurisdicciones: null,
   capaCentros: null,
   geoDeptosData: null,
@@ -111,6 +113,9 @@ function inicializarMapa() {
   ESTADO.capaBaseActual = ESTADO.capasBase.osm.addTo(mapa);
   ESTADO.capaDepartamentos = L.layerGroup().addTo(mapa);
   ESTADO.capaMunicipios = L.layerGroup();
+  ESTADO.capaCoca = L.layerGroup();
+  mapa.createPane("cocaPane");
+  mapa.getPane("cocaPane").style.zIndex = 410;
   ESTADO.capaJurisdicciones = L.layerGroup();
   ESTADO.capaCentros = L.layerGroup();
   // Panel propio para los puntos: queda por encima de los polígonos de departamentos y
@@ -332,6 +337,76 @@ async function asegurarCapaMunicipios() {
   }
 }
 
+
+// ---- Capa de cultivos de coca por municipio (MinJusticia / UNODC-SIMCI) ----
+function colorCoca(ha) {
+  return ha > 5000 ? "#7f0000" : ha > 2000 ? "#b30000" : ha > 1000 ? "#d7301f"
+    : ha > 500 ? "#ef6548" : ha > 100 ? "#fc8d59" : ha > 0 ? "#fdd49e" : "transparent";
+}
+
+function normalizarNombre(t) {
+  return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+async function asegurarCapaCoca() {
+  if (ESTADO.datosCoca) return;
+  const [rc, rg] = await Promise.all([
+    fetch("static/data/coca_municipal.json"),
+    ESTADO.geoMpiosData ? Promise.resolve(null) : fetch("static/data/colombia_municipios.geojson"),
+  ]);
+  ESTADO.datosCoca = await rc.json();
+  if (rg) ESTADO.geoMpiosData = await rg.json();
+  const coca = ESTADO.datosCoca.mpios;
+  const geo = L.geoJSON(ESTADO.geoMpiosData, {
+    pane: "cocaPane",
+    filter: (f) => coca[f.properties.MPIOS],
+    style: (f) => ({
+      color: "#7f0000", weight: 0.4, opacity: 0.6,
+      fillColor: colorCoca(coca[f.properties.MPIOS][2]), fillOpacity: 0.62,
+    }),
+    onEachFeature: (f, layer) => {
+      const p = f.properties, v = coca[p.MPIOS];
+      layer.bindTooltip(
+        `<strong>${escaparHtml(p.NOMBRE_MPI_CLEAN || p.NOMBRE_MPI)}</strong> (${escaparHtml(p.NOMBRE_DPT_CLEAN || p.NOMBRE_DPT)})<br/>` +
+        `Coca: <strong>${v[2].toLocaleString("es-CO")} ha</strong> (2024)<br/>` +
+        `<small>2022: ${v[1].toLocaleString("es-CO")} ha · 2020: ${v[0].toLocaleString("es-CO")} ha</small>`,
+        { sticky: true }
+      );
+    },
+  });
+  ESTADO.capaCoca.addLayer(geo);
+}
+
+function renderizarPanelCoca() {
+  const el = document.getElementById("coca-panel");
+  if (!el || !ESTADO.datosCoca || !ESTADO.geoMpiosData) return;
+  const coca = ESTADO.datosCoca.mpios;
+  const info = {};
+  ESTADO.geoMpiosData.features.forEach((f) => {
+    const p = f.properties;
+    info[normalizarNombre(p.NOMBRE_MPI_CLEAN || p.NOMBRE_MPI) + "|" + normalizarNombre(p.NOMBRE_DPT_CLEAN || p.NOMBRE_DPT)] = p.MPIOS;
+  });
+  const eventos = {};
+  let conCoca = 0, sinCoca = 0, sinMatch = 0;
+  ESTADO.incidentes.forEach((inc) => {
+    const cod = info[normalizarNombre(inc.municipio) + "|" + normalizarNombre(inc.departamento)];
+    if (!cod) { sinMatch += 1; return; }
+    eventos[cod] = (eventos[cod] || 0) + 1;
+    if (coca[cod] && coca[cod][2] > 0) conCoca += 1; else sinCoca += 1;
+  });
+  const nombre = {};
+  ESTADO.geoMpiosData.features.forEach((f) => { nombre[f.properties.MPIOS] = f.properties.NOMBRE_MPI_CLEAN || f.properties.NOMBRE_MPI; });
+  const top = Object.entries(coca).sort((a, b) => b[1][2] - a[1][2]).slice(0, 8);
+  const filas = top.map(([c, v]) =>
+    `<tr><td>${escaparHtml(nombre[c] || c)}</td><td>${v[2].toLocaleString("es-CO")}</td><td>${eventos[c] || 0}</td></tr>`).join("");
+  const total = conCoca + sinCoca;
+  el.innerHTML = `
+    <p><strong>${conCoca}</strong> de ${total} eventos visibles ocurrieron en municipios con coca (${coca ? Object.keys(coca).length : 0} municipios de 1.122 tienen).
+    <small>Es solo un cruce descriptivo: no prueba causalidad y los eventos vienen de prensa.</small></p>
+    <table class="coca-tabla"><thead><tr><th>Municipio</th><th>ha 2024</th><th>Eventos</th></tr></thead><tbody>${filas}</tbody></table>
+    <small>Fuente: MinJusticia / UNODC-SIMCI (datos.gov.co). ${sinMatch ? sinMatch + " eventos sin municipio identificable." : ""}</small>`;
+}
+
 function obtenerFiltrosActuales() {
   return {
     q: document.getElementById("filter-q").value.trim(),
@@ -442,6 +517,7 @@ async function cargarIncidentes() {
   renderizarCapaDepartamentos();
   renderizarEstadisticas(data.estadisticas);
   renderizarListaLateral();
+  if (document.getElementById("layer-coca")?.checked) renderizarPanelCoca();
 }
 
 function renderizarMapa() {
@@ -899,6 +975,19 @@ function enlazarEventosUI() {
     if (!ESTADO.capaCalor) return;
     if (e.target.checked) ESTADO.mapa.addLayer(ESTADO.capaCalor);
     else ESTADO.mapa.removeLayer(ESTADO.capaCalor);
+  });
+
+  document.getElementById("layer-coca").addEventListener("change", async (e) => {
+    const panel = document.getElementById("coca-panel");
+    if (e.target.checked) {
+      await asegurarCapaCoca();
+      ESTADO.mapa.addLayer(ESTADO.capaCoca);
+      renderizarPanelCoca();
+      panel.hidden = false;
+    } else {
+      ESTADO.mapa.removeLayer(ESTADO.capaCoca);
+      panel.hidden = true;
+    }
   });
 
   document.getElementById("layer-jurisdiction").addEventListener("change", (e) => {

@@ -791,3 +791,9 @@ html, body {
     display: none;
   }
 }
+
+.coca-panel{font-size:.78rem;line-height:1.35;padding:.5rem .6rem;margin:.2rem 0 .5rem;background:rgba(127,29,29,.08);border-radius:6px}
+.coca-panel p{margin:0 0 .4rem}
+.coca-tabla{width:100%;border-collapse:collapse;margin:.3rem 0}
+.coca-tabla th,.coca-tabla td{text-align:left;padding:2px 4px;border-bottom:1px solid rgba(0,0,0,.08)}
+.coca-tabla td:nth-child(n+2),.coca-tabla th:nth-child(n+2){text-align:right}
