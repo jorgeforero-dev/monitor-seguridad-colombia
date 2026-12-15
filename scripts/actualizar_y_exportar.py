@@ -26,6 +26,7 @@ from monitor.database import (  # noqa: E402
     marcar_url_procesada,
     registrar_o_cruzar_incidente,
 )
+from monitor.geography import geocodificar_texto  # noqa: E402
 from monitor.ingestor import ejecutar_ciclo_ingesta  # noqa: E402
 
 ARCHIVO_HISTORIAL = ROOT / "data" / "incidentes_ingestados.json"
@@ -39,6 +40,15 @@ def reimportar_historial() -> int:
     previos = json.loads(ARCHIVO_HISTORIAL.read_text(encoding="utf-8"))
     importados = 0
     for inc in previos:
+        if inc.get("municipio") == "Colombia":
+            # Error antiguo: "Colombia" (Huila) se tomaba como lugar del hecho. Se vuelve a ubicar
+            # con el titular; si no nombra un lugar concreto, el evento se descarta.
+            geo = geocodificar_texto(inc.get("titulo", "")) or geocodificar_texto(
+                f"{inc.get('titulo', '')}. {inc.get('descripcion_neutral', '')}"
+            )
+            if not geo:
+                continue
+            inc = {**inc, **geo}
         res = registrar_o_cruzar_incidente({**inc, "origen_registro": "importado_historial"})
         importados += 1 if res.get("aceptado") else 0
     return importados
