@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Observatorio Geográfico de Seguridad Territorial — Colombia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="static/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-badge" aria-hidden="true">CO</div>
+      <div>
+        <h1>Observatorio Geográfico de Seguridad Territorial — Colombia</h1>
+        <p class="subtitle">32 departamentos + Bogotá D.C. • 1.122 municipios DANE • Fuentes verificadas • Responsabilidad territorial</p>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <div class="sync-pill" id="sync-status-pill">
+        <span class="pulse-dot"></span>
+        <div>
+          <div class="sync-main" id="lbl-ultima-actualizacion">Última actualización: cargando...</div>
+          <div class="sync-sub" id="lbl-proxima-actualizacion">Próximo ciclo automático: --</div>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="btn-actualizar-ahora" type="button">Actualizar fuentes ahora</button>
+      <button class="btn btn-secondary" id="btn-abrir-auditoria" type="button">Auditoría y fuentes</button>
+    </div>
+  </header>
+
+  <!-- Navegación rápida en celular / pantalla pequeña -->
+  <nav class="mobile-tabs" aria-label="Vistas móviles">
+    <button class="mobile-tab active" data-view="map" type="button">Mapa de Colombia</button>
+    <button class="mobile-tab" data-view="filters" type="button">Filtros y Balance</button>
+    <button class="mobile-tab" data-view="detail" type="button">Ficha del Evento</button>
+  </nav>
+
+  <main class="workspace" data-mobile-view="map">
+    <!-- Panel izquierdo: Capas, Filtros y Resumen -->
+    <aside class="sidebar-left">
+      <section class="panel-card">
+        <h2>Capas del Mapa</h2>
+        <div class="layer-toggles">
+          <label class="toggle-item">
+            <input type="checkbox" id="layer-deptos" checked />
+            <span>Límites departamentales (32 + Bogotá D.C.)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="layer-mpios" checked />
+            <span>Límites municipales (auto desde zoom 8)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="layer-markers" checked />
+            <span>Marcadores de incidentes</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="layer-heat" />
+            <span>Mapa de calor (concentración)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="layer-jurisdiction" />
+            <span>Zonas operacionales militares/policiales</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="layer-centers" />
+            <span>Capitales y corregimientos clave</span>
+          </label>
+        </div>
+        <div class="field-group">
+          <label for="select-basemap">Mapa base</label>
+          <select id="select-basemap">
+            <option value="osm" selected>Estándar detallado (OpenStreetMap)</option>
+            <option value="topo">Topográfico / Relieve (OpenTopoMap)</option>
+            <option value="satellite">Satelital (Esri)</option>
+            <option value="carto_light">Claro neutro (Carto)</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="panel-card">
+        <div class="section-header">
+          <h2>Filtros Analíticos</h2>
+          <button class="btn-link" id="btn-limpiar-filtros" type="button">Limpiar</button>
+        </div>
+
+        <div class="field-group">
+          <label for="filter-q">Búsqueda territorial o unidad</label>
+          <input type="text" id="filter-q" placeholder="Municipio, vereda, brigada, estación..." />
+        </div>
+
+        <div class="field-group">
+          <label for="filter-depto">Departamento</label>
+          <select id="filter-depto">
+            <option value="Todos">Todos los departamentos (33)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="filter-tipo">Tipo de evento</label>
+          <select id="filter-tipo">
+            <option value="Todos">Todos los tipos</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="filter-victima">Clasificación de víctimas</label>
+          <select id="filter-victima">
+            <option value="Todos">Todas las clasificaciones</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="filter-verificacion">Nivel de verificación</label>
+          <select id="filter-verificacion">
+            <option value="Todos">Todos (solo fuentes confiables)</option>
+            <option value="confirmado">Solo confirmados (≥2 fuentes)</option>
+            <option value="sin_confirmar">Sin confirmar (1 fuente confiable)</option>
+          </select>
+        </div>
+
+        <div class="date-row">
+          <div class="field-group">
+            <label for="filter-desde">Desde</label>
+            <input type="date" id="filter-desde" />
+          </div>
+          <div class="field-group">
+            <label for="filter-hasta">Hasta</label>
+            <input type="date" id="filter-hasta" />
+          </div>
+        </div>
+      </section>
+
+      <section class="panel-card">
+        <h2>Balance del Periodo Filtrado</h2>
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <span class="kpi-val" id="kpi-total">0</span>
+            <span class="kpi-lbl">Incidentes</span>
+          </div>
+          <div class="kpi-box kpi-ok">
+            <span class="kpi-val" id="kpi-confirmados">0</span>
+            <span class="kpi-lbl">Confirmados</span>
+          </div>
+          <div class="kpi-box kpi-warn">
+            <span class="kpi-val" id="kpi-sin-confirmar">0</span>
+            <span class="kpi-lbl">Sin confirmar</span>
+          </div>
+          <div class="kpi-box kpi-danger">
+            <span class="kpi-val" id="kpi-fallecidos">0</span>
+            <span class="kpi-lbl">Fallecidos</span>
+          </div>
+        </div>
+        <div class="victim-summary" id="victim-summary"></div>
+        <div class="top-deptos" id="top-deptos"></div>
+      </section>
+
+      <section class="panel-card">
+        <h2>Listado de Incidentes</h2>
+        <div class="incident-list" id="incident-list"></div>
+      </section>
+    </aside>
+
+    <!-- Mapa Central -->
+    <section class="map-stage">
+      <div id="map"></div>
+      <div class="map-toolbar">
+        <button class="btn btn-secondary btn-sm" id="btn-centrar-colombia" type="button">Centrar en Colombia</button>
+        <span class="zoom-badge" id="lbl-zoom-nivel">Vista nacional (departamentos)</span>
+      </div>
+      <div class="map-legend" id="map-legend">
+        <h3>Convenciones</h3>
+        <div class="legend-row"><span class="dot dot-explosivo"></span> Ataque con explosivos / dron</div>
+        <div class="legend-row"><span class="dot dot-emboscada"></span> Emboscada / Incursión armada</div>
+        <div class="legend-row"><span class="dot dot-hostigamiento"></span> Hostigamiento</div>
+        <div class="legend-row"><span class="dot dot-combate"></span> Combate / Confrontación</div>
+        <div class="legend-row"><span class="dot dot-infra"></span> Atentado contra infraestructura</div>
+        <div class="legend-row"><span class="dot-ring"></span> Borde punteado: Sin confirmar (1 fuente)</div>
+      </div>
+    </section>
+
+    <!-- Panel Derecho: Ficha Técnica del Incidente -->
+    <aside class="sidebar-right hidden" id="detail-drawer">
+      <div class="drawer-header">
+        <div>
+          <span class="event-code" id="det-codigo">--</span>
+          <h2 id="det-titulo">Seleccione un punto en el mapa</h2>
+        </div>
+        <button class="btn-close" id="btn-cerrar-detalle" type="button" aria-label="Cerrar ficha">×</button>
+      </div>
+      <div class="drawer-body" id="detail-content">
+        <p style="color:var(--text-muted);">Haga clic sobre cualquier incidente en el mapa para consultar su ubicación exacta, víctimas, centros poblados cercanos, jurisdicción militar/policial y fuentes citadas.</p>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal de Auditoría, Política de Fuentes y Prueba de Cruce -->
+  <div class="modal-backdrop hidden" id="audit-modal">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2>Auditoría de Fuentes, Política de Calidad y Verificación Cruzada</h2>
+          <p>Cero tolerancia con redes sociales anónimas, rumores o medios sensacionalistas.</p>
+        </div>
+        <button class="btn-close" id="btn-cerrar-auditoria" type="button" aria-label="Cerrar modal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs">
+          <button class="tab-btn active" data-tab="tab-politica" type="button">Fuentes Autorizadas y Exclusiones</button>
+          <button class="tab-btn" data-tab="tab-historial" type="button">Historial de Actualizaciones y Rechazos</button>
+          <button class="tab-btn" data-tab="tab-prueba" type="button">Registrar / Probar Verificación</button>
+        </div>
+
+        <div class="tab-pane active" id="tab-politica"></div>
+        <div class="tab-pane" id="tab-historial"></div>
+        <div class="tab-pane" id="tab-prueba">
+          <form id="form-ingesta-prueba" class="ingest-form">
+            <p class="form-note">
+              Envíe un reporte para comprobar en tiempo real la validación contra lista blanca,
+              la neutralización editorial, el cálculo automático de centros poblados, la asignación de
+              jurisdicción militar/policial y la verificación cruzada (≥2 fuentes).
+            </p>
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="ing-titulo">Titular del hecho</label>
+                <input type="text" id="ing-titulo" required value="Hostigamiento en zona rural de Miranda, Cauca" />
+              </div>
+              <div class="field-group">
+                <label for="ing-tipo">Tipo de evento</label>
+                <select id="ing-tipo">
+                  <option value="Hostigamiento">Hostigamiento</option>
+                  <option value="Ataque con explosivos">Ataque con explosivos</option>
+                  <option value="Emboscada">Emboscada</option>
+                  <option value="Combate / Confrontación armada">Combate / Confrontación armada</option>
+                  <option value="Ataque con dron explosivo">Ataque con dron explosivo</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="ing-depto">Departamento</label>
+                <input type="text" id="ing-depto" required value="Cauca" />
+              </div>
+              <div class="field-group">
+                <label for="ing-muni">Municipio</label>
+                <input type="text" id="ing-muni" required value="Miranda" />
+              </div>
+              <div class="field-group">
+                <label for="ing-vereda">Vereda / Corregimiento</label>
+                <input type="text" id="ing-vereda" value="Zona rural alta" />
+              </div>
+              <div class="field-group">
+                <label for="ing-fecha">Fecha y hora</label>
+                <input type="text" id="ing-fecha" value="2026-12-15T08:30:00-05:00" />
+              </div>
+              <div class="field-group">
+                <label for="ing-lat">Latitud</label>
+                <input type="number" step="0.0001" id="ing-lat" required value="3.2235" />
+              </div>
+              <div class="field-group">
+                <label for="ing-lon">Longitud</label>
+                <input type="number" step="0.0001" id="ing-lon" required value="-76.2332" />
+              </div>
+              <div class="field-group">
+                <label for="ing-url1">URL Fuente 1 (pruebe ej. eltiempo.com o x.com)</label>
+                <input type="url" id="ing-url1" required value="https://www.eltiempo.com/justicia" />
+              </div>
+              <div class="field-group">
+                <label for="ing-url2">URL Fuente 2 (opcional para confirmar)</label>
+                <input type="url" id="ing-url2" placeholder="https://www.policia.gov.co/" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="ing-desc">Descripción</label>
+              <textarea id="ing-desc" rows="2">Registro de hostigamiento armado en inmediaciones de la cabecera municipal de Miranda.</textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Validar y procesar reporte</button>
+              <button type="button" class="btn btn-secondary" id="btn-rellenar-social">Simular fuente no confiable (x.com)</button>
+            </div>
+            <div id="ingesta-feedback" class="ingest-feedback hidden"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="static/js/app.js"></script>
+</body>
+</html>

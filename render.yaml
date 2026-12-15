@@ -1,0 +1,15 @@
+# Alternativa con servidor Python. Ojo: el plan gratuito de Render duerme el servicio
+# y su disco es efímero (SQLite se reinicia en cada despliegue). Para uso continuo
+# se recomienda GitHub Pages + la Action incluida en .github/workflows/.
+services:
+  - type: web
+    name: monitor-seguridad-colombia
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn "app:crear_app(iniciar_scheduler=True)" --bind 0.0.0.0:$PORT --workers 1 --threads 6
+    envVars:
+      - key: MONITOR_UPDATE_INTERVAL_MINUTES
+        value: "120"
+      - key: MONITOR_API_KEY
+        generateValue: true
