@@ -340,8 +340,8 @@ async function asegurarCapaMunicipios() {
 
 // ---- Capa de cultivos de coca por municipio (MinJusticia / UNODC-SIMCI) ----
 function colorCoca(ha) {
-  return ha > 5000 ? "#7f0000" : ha > 2000 ? "#b30000" : ha > 1000 ? "#d7301f"
-    : ha > 500 ? "#ef6548" : ha > 100 ? "#fc8d59" : ha > 0 ? "#fdd49e" : "transparent";
+  return ha > 5000 ? "#00441b" : ha > 2000 ? "#006d2c" : ha > 1000 ? "#238b45"
+    : ha > 500 ? "#41ab5d" : ha > 100 ? "#74c476" : ha > 0 ? "#a1d99b" : "transparent";
 }
 
 function normalizarNombre(t) {
@@ -361,8 +361,8 @@ async function asegurarCapaCoca() {
     pane: "cocaPane",
     filter: (f) => coca[f.properties.MPIOS],
     style: (f) => ({
-      color: "#7f0000", weight: 0.4, opacity: 0.6,
-      fillColor: colorCoca(coca[f.properties.MPIOS][2]), fillOpacity: 0.62,
+      color: "#00441b", weight: 0.6, opacity: 0.8,
+      fillColor: colorCoca(coca[f.properties.MPIOS][2]), fillOpacity: 0.7,
     }),
     onEachFeature: (f, layer) => {
       const p = f.properties, v = coca[p.MPIOS];
