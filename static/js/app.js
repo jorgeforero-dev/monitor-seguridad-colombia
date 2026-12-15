@@ -15,6 +15,8 @@ const ESTADO = {
   capaCalor: null,
   capaCoca: null,
   capaIncaut: null,
+  capaOficial: null,
+  datosOficial: null,
   datosIncaut: null,
   datosCoca: null,
   capaJurisdicciones: null,
@@ -117,6 +119,9 @@ function inicializarMapa() {
   ESTADO.capaMunicipios = L.layerGroup();
   ESTADO.capaCoca = L.layerGroup();
   ESTADO.capaIncaut = L.layerGroup();
+  ESTADO.capaOficial = L.layerGroup();
+  mapa.createPane("oficialPane");
+  mapa.getPane("oficialPane").style.zIndex = 460;
   mapa.createPane("incautPane");
   mapa.getPane("incautPane").style.zIndex = 450;
   mapa.createPane("cocaPane");
@@ -459,6 +464,56 @@ function renderizarPanelIncaut() {
     <small>Un decomiso muestra dónde se interceptó la droga, no dónde se produjo ni qué ruta siguió. Fuente: MinDefensa (datos.gov.co). Círculos: municipios con 1.000 kg o más.</small>`;
 }
 
+// ---- Terrorismo y bajas de la Fuerza Pública, datos oficiales de MinDefensa (12 meses) ----
+async function asegurarCapaOficial() {
+  if (ESTADO.datosOficial) return;
+  const [ro, rg] = await Promise.all([
+    fetch("static/data/oficial_fp.json"),
+    ESTADO.geoMpiosData ? Promise.resolve(null) : fetch("static/data/colombia_municipios.geojson"),
+  ]);
+  ESTADO.datosOficial = await ro.json();
+  if (rg) ESTADO.geoMpiosData = await rg.json();
+  const of = ESTADO.datosOficial.mpios;
+  ESTADO.geoMpiosData.features.forEach((f) => {
+    const v = of[f.properties.MPIOS];
+    if (!v || (v[0] < 5 && v[1] + v[2] < 5)) return; // solo municipios con al menos 5 casos o bajas
+    const c = L.geoJSON(f).getBounds().getCenter();
+    const radio = Math.min(18, Math.max(4, 3 + Math.sqrt(v[0] * 4 + v[1] * 6 + v[2])));
+    const m = L.circleMarker(c, {
+      pane: "oficialPane", radius: radio, color: "#111827", weight: 1.5,
+      fillColor: "#475569", fillOpacity: 0.5,
+    });
+    m.bindTooltip(
+      `<strong>${escaparHtml(f.properties.NOMBRE_MPI_CLEAN || f.properties.NOMBRE_MPI)}</strong> (${escaparHtml(f.properties.NOMBRE_DPT_CLEAN || f.properties.NOMBRE_DPT)})<br/>` +
+      `Terrorismo (casos): <strong>${v[0]}</strong><br/>` +
+      `Fuerza Pública: <strong>${v[1]}</strong> asesinados · <strong>${v[2]}</strong> heridos`,
+      { sticky: true }
+    );
+    ESTADO.capaOficial.addLayer(m);
+  });
+}
+
+function renderizarPanelOficial() {
+  const el = document.getElementById("oficial-panel");
+  if (!el || !ESTADO.datosOficial || !ESTADO.geoMpiosData) return;
+  const d = ESTADO.datosOficial, nombre = {};
+  ESTADO.geoMpiosData.features.forEach((f) => { nombre[f.properties.MPIOS] = f.properties.NOMBRE_MPI_CLEAN || f.properties.NOMBRE_MPI; });
+  const fmt = (n) => n.toLocaleString("es-CO");
+  const top = Object.entries(d.mpios).sort((a, b) => b[1][0] - a[1][0]).slice(0, 6)
+    .map(([c, v]) => `<tr><td>${escaparHtml(nombre[c] || c)}</td><td>${v[0]}</td><td>${v[1]}</td><td>${v[2]}</td></tr>`).join("");
+  const fechas = ESTADO.incidentes.map((i) => (i.fecha_hora || "").slice(0, 10)).filter(Boolean).sort();
+  const mensual = Math.round(d.total_terrorismo / 12);
+  const comparacion = fechas.length
+    ? `Tu mapa tiene <strong>${fechas.length}</strong> eventos (${escaparHtml(fechas[0])} a ${escaparHtml(fechas[fechas.length - 1])}); el dato oficial promedia unos <strong>${fmt(mensual)}</strong> casos de terrorismo al mes. El mapa recoge solo lo que publica la prensa, así que es una fracción.`
+    : "";
+  el.innerHTML = `
+    <p>Periodo ${escaparHtml(d.periodo)}: <strong>${fmt(d.total_terrorismo)}</strong> casos de terrorismo;
+    Fuerza Pública en servicio: <strong>${fmt(d.total_asesinados)}</strong> asesinados y <strong>${fmt(d.total_heridos)}</strong> heridos.</p>
+    <table class="coca-tabla"><thead><tr><th>Municipio</th><th>Casos</th><th>Ases.</th><th>Her.</th></tr></thead><tbody>${top}</tbody></table>
+    <p>${comparacion}</p>
+    <small>Fuente: MinDefensa (datos.gov.co). Cada dato tiene un rezago de semanas y las cifras se corrigen después. Círculos: municipios con 5 o más casos o bajas.</small>`;
+}
+
 function obtenerFiltrosActuales() {
   return {
     q: document.getElementById("filter-q").value.trim(),
@@ -570,6 +625,7 @@ async function cargarIncidentes() {
   renderizarEstadisticas(data.estadisticas);
   renderizarListaLateral();
   if (document.getElementById("layer-coca")?.checked) renderizarPanelCoca();
+  if (document.getElementById("layer-oficial")?.checked) renderizarPanelOficial();
 }
 
 function renderizarMapa() {
@@ -1051,6 +1107,19 @@ function enlazarEventosUI() {
       panel.hidden = false;
     } else {
       ESTADO.mapa.removeLayer(ESTADO.capaIncaut);
+      panel.hidden = true;
+    }
+  });
+
+  document.getElementById("layer-oficial").addEventListener("change", async (e) => {
+    const panel = document.getElementById("oficial-panel");
+    if (e.target.checked) {
+      await asegurarCapaOficial();
+      ESTADO.mapa.addLayer(ESTADO.capaOficial);
+      renderizarPanelOficial();
+      panel.hidden = false;
+    } else {
+      ESTADO.mapa.removeLayer(ESTADO.capaOficial);
       panel.hidden = true;
     }
   });

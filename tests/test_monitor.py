@@ -616,3 +616,23 @@ class CapasDatosAbiertosTests(unittest.TestCase):
         self.assertEqual(r["mpios"], {"52835": 61280})
         self.assertEqual(r["total_exterior_kg"], 261121)
         self.assertEqual(r["exterior"][0], ["ECUADOR", 197500])
+
+
+class CapaOficialTests(unittest.TestCase):
+    def test_ventana_12_meses(self):
+        from scripts.actualizar_capas import ventana_12_meses
+        self.assertEqual(ventana_12_meses("2026-10-31T00:00:00.000"), ("2025-11-01", "2026-10-31"))
+        self.assertEqual(ventana_12_meses("2026-12-15T00:00:00.000"), ("2026-01-01", "2026-12-15"))
+
+    def test_procesar_oficial_une_terrorismo_y_fuerza_publica(self):
+        from scripts.actualizar_capas import procesar_oficial
+        terror = [{"cod_muni": "54810", "c": "67"}, {"cod_muni": "19001", "c": "32"}]
+        fp = [
+            {"cod_muni": "54810", "accion": "ASESINADO", "c": "4"},
+            {"cod_muni": "54810", "accion": "HERIDO", "c": "22"},
+            {"cod_muni": "27660", "accion": "HERIDO", "c": "36"},
+        ]
+        r = procesar_oficial(terror, fp, "2025-11-01", "2026-10-31")
+        self.assertEqual(r["mpios"]["54810"], [67, 4, 22])
+        self.assertEqual(r["mpios"]["27660"], [0, 0, 36])
+        self.assertEqual((r["total_terrorismo"], r["total_asesinados"], r["total_heridos"]), (99, 4, 58))

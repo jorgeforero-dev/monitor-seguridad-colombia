@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import requests
@@ -21,6 +21,8 @@ DATOS = ROOT / "static" / "data"
 BASE = "https://www.datos.gov.co/resource"
 COCA_ID = "acs4-3wgp"
 INCAUT_ID = "26zg-9p9r"
+TERROR_ID = "yi5j-5fe9"
+FP_ID = "8rpn-wpty"
 TIMEOUT = 60
 
 
@@ -78,6 +80,40 @@ def procesar_incautaciones(por_mpio: list[dict], ultima_fecha: str) -> dict:
     }
 
 
+def ventana_12_meses(ultima_fecha: str) -> tuple[str, str]:
+    """Últimos 12 meses completos que terminan en el último dato (p. ej. 2025-11-01 a 2026-10-31)."""
+    fin = date.fromisoformat(ultima_fecha[:10])
+    sig = (fin.replace(day=1) + timedelta(days=32)).replace(day=1)
+    return sig.replace(year=sig.year - 1).isoformat(), fin.isoformat()
+
+
+def procesar_oficial(terror: list[dict], fuerza_publica: list[dict], desde: str, hasta: str) -> dict:
+    """Une terrorismo y afectación a la Fuerza Pública: {cod: [casos, asesinados, heridos]}."""
+    mpios: dict[str, list[int]] = {}
+    for f in terror:
+        cod = str(f.get("cod_muni") or "")
+        if 0 < len(cod) <= 5:
+            mpios.setdefault(cod.zfill(5), [0, 0, 0])[0] += round(float(f.get("c") or 0))
+    for f in fuerza_publica:
+        cod = str(f.get("cod_muni") or "")
+        if not 0 < len(cod) <= 5:
+            continue
+        fila = mpios.setdefault(cod.zfill(5), [0, 0, 0])
+        n = round(float(f.get("c") or 0))
+        if f.get("accion") == "ASESINADO":
+            fila[1] += n
+        elif f.get("accion") == "HERIDO":
+            fila[2] += n
+    return {
+        "fuente": "MinDefensa, datos.gov.co: TERRORISMO (yi5j-5fe9) y AFECTACIÓN DE MIEMBROS DE LA FUERZA PÚBLICA (8rpn-wpty)",
+        "periodo": f"{desde} a {hasta}",
+        "total_terrorismo": sum(v[0] for v in mpios.values()),
+        "total_asesinados": sum(v[1] for v in mpios.values()),
+        "total_heridos": sum(v[2] for v in mpios.values()),
+        "mpios": mpios,
+    }
+
+
 def _guardar(nombre: str, datos: dict) -> None:
     destino = DATOS / nombre
     tmp = destino.with_suffix(".tmp")
@@ -111,8 +147,26 @@ def actualizar_incautaciones() -> bool:
     return True
 
 
+def actualizar_oficial() -> bool:
+    maximo = _get(TERROR_ID, {"$select": "max(fecha_hecho) as f"})[0]["f"]
+    desde, hasta = ventana_12_meses(maximo)
+    donde = f"fecha_hecho>='{desde}T00:00:00' AND fecha_hecho<='{hasta}T23:59:59'"
+    terror = _get(TERROR_ID, {"$select": "cod_muni,sum(cantidad) as c", "$where": donde,
+                              "$group": "cod_muni", "$limit": 5000})
+    fp = _get(FP_ID, {"$select": "cod_muni,accion,sum(cantidad) as c", "$where": donde,
+                      "$group": "cod_muni,accion", "$limit": 5000})
+    datos = procesar_oficial(terror, fp, desde, hasta)
+    if len(datos["mpios"]) < 50 or datos["total_terrorismo"] <= 0:
+        raise ValueError("datos oficiales incompletos: se descartan")
+    _guardar("oficial_fp.json", datos)
+    print(f"Oficial: {datos['total_terrorismo']} casos de terrorismo, {datos['total_asesinados']} asesinados y "
+          f"{datos['total_heridos']} heridos de la Fuerza Pública, {datos['periodo']}")
+    return True
+
+
 def actualizar_todo() -> None:
-    for nombre, fn in (("coca", actualizar_coca), ("incautaciones", actualizar_incautaciones)):
+    for nombre, fn in (("coca", actualizar_coca), ("incautaciones", actualizar_incautaciones),
+                       ("terrorismo y Fuerza Pública", actualizar_oficial)):
         try:
             fn()
         except Exception as exc:  # noqa: BLE001 - nunca romper la publicación por esto
