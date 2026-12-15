@@ -89,11 +89,54 @@ def calcular_centros_poblados_cercanos(
     return resultado
 
 
+# Nombres de municipio que coinciden con palabras comunes en las noticias:
+# solo se aceptan si el texto menciona también su departamento.
+_NOMBRES_AMBIGUOS = {"colombia", "valle", "bolivar", "union", "palmas", "cruces", "concordia"}
+
+
 def geocodificar_texto(texto: str) -> Optional[Dict[str, Any]]:
-    """Identifica el municipio o corregimiento colombiano mencionado en un texto."""
+    """Identifica el municipio o corregimiento colombiano mencionado en un texto.
+
+    Gana el lugar que aparece primero en el texto (los titulares nombran primero el
+    sitio del hecho); los corregimientos tienen prioridad sobre los municipios.
+    """
     norm = _quitar_tildes(texto or "")
     if not norm:
         return None
+
+    prioridad = {"Corregimiento": 0, "Cabecera municipal": 1, "Capital departamental": 2}
+    candidatos = []
+    for cp in CENTROS_POBLADOS:
+        nombre_norm = _quitar_tildes(cp["nombre"].split("(")[0].strip())
+        if len(nombre_norm) < 4:
+            continue
+        m = re.search(rf"\b{re.escape(nombre_norm)}\b", norm)
+        if not m:
+            continue
+        depto_norm = _quitar_tildes(cp["departamento"])
+        if nombre_norm in _NOMBRES_AMBIGUOS and depto_norm not in norm:
+            continue
+        # prioridad: tipo, luego posición en el texto, luego nombre más largo
+        candidatos.append((prioridad.get(cp["tipo"], 1), m.start(), -len(nombre_norm), cp))
+
+    if not candidatos:
+        return None
+    candidatos.sort(key=lambda c: c[:3])
+    cp = candidatos[0][3]
+    nombre_norm = _quitar_tildes(cp["nombre"])
+    # Municipios homónimos (ej. Argelia en Cauca vs Antioquia/Valle): usar el departamento del texto.
+    mismos = [c for c in CENTROS_POBLADOS if _quitar_tildes(c["nombre"]) == nombre_norm]
+    elegido = cp
+    if len(mismos) > 1:
+        elegido = next((c for c in mismos if _quitar_tildes(c["departamento"]) in norm), cp)
+
+    return {
+        "departamento": elegido["departamento"],
+        "municipio": elegido["municipio"],
+        "vereda_corregimiento": elegido["nombre"] if elegido["tipo"] == "Corregimiento" else "Área urbana / rural cercana",
+        "latitud": float(elegido["lat"]),
+        "longitud": float(elegido["lon"]),
+    }
 
     # Priorizar corregimientos y municipios no capitales sobre capitales departamentales
     prioridad = {"Corregimiento": 0, "Cabecera municipal": 1, "Capital departamental": 2}

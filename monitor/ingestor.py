@@ -66,15 +66,20 @@ def _limpiar_html(texto: str) -> str:
 
 
 def _parsear_fecha_rss(fecha_raw: str) -> str:
+    ahora = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     if not fecha_raw:
-        return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+        return ahora
+    fecha_raw = fecha_raw.strip()
     try:
         dt = parsedate_to_datetime(fecha_raw)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone().isoformat(timespec="seconds")
     except Exception:
-        return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+        try:
+            dt = datetime.fromisoformat(fecha_raw.replace("Z", "+00:00"))
+        except Exception:
+            return ahora
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone().isoformat(timespec="seconds")
 
 
 def _extraer_victimas_conservador(texto: str) -> Dict[str, Any]:
@@ -122,7 +127,8 @@ def _evento_desde_texto(
     if not eval_f["es_confiable"]:
         return None
 
-    geo = geocodificar_texto(texto_completo)
+    # El titular nombra primero el lugar del hecho: se prueba antes que el resumen.
+    geo = geocodificar_texto(titulo) or geocodificar_texto(texto_completo)
     if not geo:
         return None
 
@@ -340,12 +346,22 @@ def parsear_feed_xml(contenido_xml: str, fuente_feed: Dict[str, str]) -> List[Di
             link_el = item.find("{http://www.w3.org/2005/Atom}link")
             link = (link_el.attrib.get("href", "") if link_el is not None else "").strip()
             resumen = _limpiar_html(item.findtext("{http://www.w3.org/2005/Atom}summary") or "")
-            pub = item.findtext("{http://www.w3.org/2005/Atom}updated") or ""
+            pub = (
+                item.findtext("{http://www.w3.org/2005/Atom}published")
+                or item.findtext("{http://www.w3.org/2005/Atom}updated")
+                or ""
+            )
         else:
             titulo = _limpiar_html(item.findtext("title") or "")
             link = (item.findtext("link") or "").strip()
             resumen = _limpiar_html(item.findtext("description") or "")
-            pub = item.findtext("pubDate") or ""
+            pub = (
+                item.findtext("pubDate")
+                or item.findtext("{http://purl.org/dc/elements/1.1/}date")
+                or item.findtext("{http://www.w3.org/2005/Atom}published")
+                or item.findtext("{http://www.w3.org/2005/Atom}updated")
+                or ""
+            )
 
         evento = _evento_desde_texto(titulo, resumen, link, _parsear_fecha_rss(pub), fuente_feed)
         if evento:
