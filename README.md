@@ -1,6 +1,51 @@
 # Observatorio Geográfico de Seguridad Territorial — Colombia
 
-Visor interactivo de eventos violentos en Colombia (32 departamentos + Bogotá D.C. y 1.122 municipios DANE) con control de fuentes, verificación cruzada, cercanía a centros poblados y responsabilidad territorial militar/policial.
+Mapa interactivo de eventos violentos en Colombia que **cruza los hechos que reporta la prensa con datos abiertos oficiales** (cultivos de coca, incautaciones de cocaína, terrorismo y bajas de la Fuerza Pública), con verificación entre fuentes y las 1.122 municipalidades DANE.
+
+**Ver en vivo:** https://jorgeforero-dev.github.io/monitor-seguridad-colombia/ (se actualiza cada 2 horas; funciona en celular).
+
+<p align="center">
+  <img src="assets/captura-escritorio.jpg" alt="Vista de escritorio: eventos sobre la capa de coca e incautaciones" width="92%"><br>
+  <sub>Eventos de prensa (puntos) sobre cultivos de coca por municipio (verde) e incautaciones de cocaína (círculos punteados).</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="52%"><img src="assets/captura-detalle-evento.jpg" alt="Ficha de un evento con su estado de verificación"><br><sub>Ficha de un evento, con su estado de verificación y las fuentes.</sub></td>
+    <td width="48%" align="center"><img src="assets/captura-celular.jpg" alt="Vista en celular" width="250"><br><sub>Diseñado para usarse sobre todo en el celular.</sub></td>
+  </tr>
+</table>
+
+## Qué muestra
+
+| Capa | Qué es | Fuente | Se actualiza |
+|---|---|---|---|
+| **Eventos** | Ataques, atentados, hostigamientos, combates, etc., ubicados por municipio, con estado *Confirmado* / *Sin confirmar* | Prensa (lista blanca de medios), comunicados oficiales y titulares de Google Noticias | cada 2 h |
+| **Cultivos de coca** | Hectáreas por municipio (mapa de colores) | MinJusticia / UNODC-SIMCI, datos.gov.co | cuando se publica el censo anual |
+| **Incautaciones de cocaína** | Kilos incautados por municipio, y totales en el exterior o aguas internacionales | Ministerio de Defensa, datos.gov.co | mensual |
+| **Terrorismo y bajas de la Fuerza Pública** | Casos oficiales y asesinados/heridos en servicio, últimos 12 meses | Ministerio de Defensa, datos.gov.co | mensual |
+
+Las capas oficiales se descargan solas en cada ejecución de la Action (`scripts/actualizar_capas.py`). Si la descarga falla, se conserva la versión anterior.
+
+## Qué NO es (léase antes de citar)
+
+- **No es una base completa de la violencia.** Los eventos salen de lo que publica la prensa, que cubre más unas regiones que otras. El dato oficial de terrorismo promedia más de cien casos al mes; el mapa recoge una fracción.
+- **No atribuye responsables.** Los titulares casi nunca dicen qué grupo actuó; el mapa no lo infiere.
+- **Los cruces son descriptivos, no causales.** Que los ataques coincidan con zonas de coca no prueba que se deban al narcotráfico.
+- **Un decomiso muestra dónde se interceptó la droga**, no dónde se produjo ni qué ruta siguió.
+- **Los datos oficiales tienen rezago** de semanas y se corrigen después; cite siempre la fecha de consulta.
+- **No es tiempo real** y no reemplaza a las autoridades. No lo use para decisiones operativas ni de seguridad personal.
+
+## Datos y atribución
+
+- Coca: MinJusticia / UNODC-SIMCI, conjunto *Detección de Cultivos de Coca (hectáreas)* (`acs4-3wgp`).
+- Incautaciones: Ministerio de Defensa Nacional, *Incautaciones de cocaína* (`26zg-9p9r`).
+- Terrorismo y Fuerza Pública: Ministerio de Defensa Nacional, *Terrorismo* (`yi5j-5fe9`) y *Afectación de miembros de la Fuerza Pública* (`8rpn-wpty`).
+- Todos en [datos.gov.co](https://www.datos.gov.co/). Algunos conjuntos se publican bajo CC BY-SA 4.0: si reutiliza estos datos, cite la fuente original y revise la licencia de cada conjunto.
+- Noticias: solo se guardan el titular, el medio, la fecha y el **enlace a la nota original**; el contenido pertenece a cada medio.
+- Mapa base: © OpenStreetMap / Carto / Esri / OpenTopoMap. Leaflet (BSD-2) se incluye en `static/vendor/`.
+
+No hay datos personales, claves ni información reservada en este repositorio: todo proviene de fuentes públicas.
 
 ## Cómo se verifica un evento
 
