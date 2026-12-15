@@ -729,12 +729,34 @@ html, body {
 }
 
 @media (max-width: 1024px) {
+  /* Encabezado compacto en celular: el mapa debe verse sin desplazarse */
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .topbar-brand h1 {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .topbar .subtitle,
+  #btn-actualizar-ahora {
+    display: none;
+  }
+  .topbar-status {
+    gap: 6px;
+  }
+  .sync-pill {
+    padding: 5px 9px;
+  }
   .mobile-tabs {
     display: flex;
   }
   .workspace {
     display: block;
-    height: calc(100vh - 140px);
+    height: calc(100vh - var(--chrome-h, 140px));
+    height: calc(100dvh - var(--chrome-h, 150px));
     min-height: 480px;
   }
   .sidebar-left,

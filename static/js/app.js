@@ -1038,8 +1038,34 @@ function enlazarEventosUI() {
   });
 }
 
+// Alto del encabezado + pestañas: el mapa ocupa el resto de la pantalla del celular.
+function ajustarAlturaMovil() {
+  const alto = (sel) => {
+    const el = document.querySelector(sel);
+    return el ? el.getBoundingClientRect().height : 0;
+  };
+  const total = alto(".topbar") + alto(".mobile-tabs");
+  document.documentElement.style.setProperty("--chrome-h", `${Math.ceil(total)}px`);
+  if (window.ESTADO_MAPA_LISTO && ESTADO.mapa) ESTADO.mapa.invalidateSize();
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  ajustarAlturaMovil();
+  window.addEventListener("resize", ajustarAlturaMovil);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(ajustarAlturaMovil);
+    document.querySelectorAll(".topbar, .mobile-tabs").forEach((el) => ro.observe(el));
+  }
+  window.addEventListener("orientationchange", () => setTimeout(ajustarAlturaMovil, 250));
+  if (typeof L === "undefined") {
+    document.getElementById("map").innerHTML =
+      '<div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.5;">' +
+      "<strong>No se pudo cargar el mapa.</strong><br/>Revisa tu conexión y recarga la página. " +
+      "Si usas un bloqueador de contenido o el navegador de otra aplicación, abre el enlace en Chrome o Safari.</div>";
+    return;
+  }
   inicializarMapa();
+  window.ESTADO_MAPA_LISTO = true;
   enlazarEventosUI();
   await inicializarDatosBase();
   await cargarIncidentes();
