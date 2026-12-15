@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+data/*.db
+*.log
+.DS_Store
+# docs/ se genera con scripts/export_static.py (la Action lo publica en Pages)
+docs/
