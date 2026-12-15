@@ -6,3 +6,4 @@ python-dateutil==2.9.0.post0
 pytz==2026.6
 waitress==3.0.2
 gunicorn==23.0.0
+googlenewsdecoder==0.2.2; python_version >= "3.11"

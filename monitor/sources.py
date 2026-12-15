@@ -216,6 +216,55 @@ FUENTES_AUTORIZADAS: Dict[str, FuenteConfiable] = {
         prioridad=3,
         etiqueta_categoria="Prensa Tradicional",
     ),
+    "efe.com": FuenteConfiable(
+        dominio="efe.com",
+        nombre="Agencia EFE",
+        categoria="prensa_tradicional",
+        prioridad=3,
+        etiqueta_categoria="Prensa Internacional",
+    ),
+    "bbc.com": FuenteConfiable(
+        dominio="bbc.com",
+        nombre="BBC Mundo",
+        categoria="prensa_tradicional",
+        prioridad=3,
+        etiqueta_categoria="Prensa Internacional",
+    ),
+    "cnn.com": FuenteConfiable(
+        dominio="cnn.com",
+        nombre="CNN en Español",
+        categoria="prensa_tradicional",
+        prioridad=3,
+        etiqueta_categoria="Prensa Internacional",
+    ),
+    "france24.com": FuenteConfiable(
+        dominio="france24.com",
+        nombre="France 24",
+        categoria="prensa_tradicional",
+        prioridad=3,
+        etiqueta_categoria="Prensa Internacional",
+    ),
+    "dw.com": FuenteConfiable(
+        dominio="dw.com",
+        nombre="DW Español",
+        categoria="prensa_tradicional",
+        prioridad=3,
+        etiqueta_categoria="Prensa Internacional",
+    ),
+    "reuters.com": FuenteConfiable(
+        dominio="reuters.com",
+        nombre="Reuters",
+        categoria="prensa_tradicional",
+        prioridad=3,
+        etiqueta_categoria="Prensa Internacional",
+    ),
+    "apnews.com": FuenteConfiable(
+        dominio="apnews.com",
+        nombre="Associated Press",
+        categoria="prensa_tradicional",
+        prioridad=3,
+        etiqueta_categoria="Prensa Internacional",
+    ),
 }
 
 # Dominios bloqueados explícitamente (redes sociales, mensajería anónima, blogs no verificados)
@@ -299,7 +348,32 @@ GRUPOS_EDITORIALES: Dict[str, str] = {
     "noticiasrcn.com": "grupo_rcn",
     "eltiempo.com": "casa_editorial_el_tiempo",
     "semana.com": "grupo_semana",
+    # Agencias y medios internacionales: se agrupan porque suelen republicar despachos
+    # de agencia (EFE, AFP, Reuters, AP). Cuentan como UNA sola confirmación entre sí.
+    "efe.com": "prensa_internacional",
+    "cnn.com": "prensa_internacional",
+    "france24.com": "prensa_internacional",
+    "dw.com": "prensa_internacional",
+    "reuters.com": "prensa_internacional",
+    "apnews.com": "prensa_internacional",
+    "bbc.com": "bbc",
 }
+
+# Búsquedas de Google Noticias (RSS). Cada una trae las últimas 24 h de varios medios.
+GOOGLE_NEWS_CONSULTAS: List[str] = [
+    "atentado Colombia",
+    "ataque explosivo Colombia Fuerza Pública",
+    "ataque con dron Colombia",
+    "hostigamiento estación de policía",
+    "emboscada soldados Colombia",
+    "combates Ejército disidencias",
+    "atentado Cauca",
+    "ataque Catatumbo Norte de Santander",
+    "ataque Antioquia Ejército",
+    "ataque Arauca ELN",
+    "atentado Valle del Cauca Jamundí",
+    "ataque Nariño Putumayo Caquetá Guaviare",
+]
 
 _EXTENSIONES_ARTICULO = (".html", ".htm", ".aspx", ".php", ".shtml")
 

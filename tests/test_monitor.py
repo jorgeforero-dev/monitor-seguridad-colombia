@@ -509,5 +509,67 @@ class MonitorSeguridadTests(unittest.TestCase):
         self.assertEqual(len(ev), 1)
 
 
+
+class GeocodificacionYFechasTests(unittest.TestCase):
+    def test_gana_el_lugar_del_titular_y_no_colombia(self):
+        from monitor.geography import geocodificar_texto
+        g = geocodificar_texto("Atentado en Inzá, Cauca, y escalada terrorista en Colombia")
+        self.assertEqual(g["municipio"], "Inza")
+
+    def test_fecha_iso_y_rfc822(self):
+        from monitor.ingestor import _parsear_fecha_rss
+        self.assertTrue(_parsear_fecha_rss("2026-12-14T08:30:00Z").startswith("2026-12-14"))
+        self.assertTrue(_parsear_fecha_rss("Mon, 14 Dec 2026 08:30:00 +0000").startswith("2026-12-14"))
+
+
+class GoogleNoticiasTests(unittest.TestCase):
+    RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>Atentado en Inzá, Cauca, deja heridos - El Colombiano</title>
+<link>https://news.google.com/rss/articles/CBMiXXX?oc=5</link>
+<pubDate>Tue, 15 Dec 2026 14:24:48 GMT</pubDate>
+<source url="https://www.elcolombiano.com">El Colombiano</source></item>
+<item><title>Receta de buñuelos para diciembre - Blog Cocina</title>
+<link>https://news.google.com/rss/articles/CBMiYYY?oc=5</link>
+<pubDate>Tue, 15 Dec 2026 14:00:00 GMT</pubDate>
+<source url="https://blogcocina.example">Blog Cocina</source></item>
+</channel></rss>"""
+
+    def _correr(self, resolver):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from monitor import ingestor, google_news
+        class R:
+            text = self.RSS
+            def raise_for_status(self): pass
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d) / "t.db"
+            from monitor.database import init_db
+            init_db(db)
+            with mock.patch.object(ingestor.requests, "get", return_value=R()), \
+                 mock.patch.object(google_news, "disponible", return_value=True), \
+                 mock.patch.object(google_news, "resolver_enlace", side_effect=resolver):
+                return ingestor.procesar_google_news("atentado Cauca", {}, db_path=db)
+
+    def test_enlace_resuelto_es_especifico(self):
+        ev = self._correr(lambda u: "https://www.elcolombiano.com/colombia/atentado-en-inza-cauca-deja-heridos-AB123")
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["municipio"], "Inza")
+        self.assertIn("atentado-en-inza", ev[0]["fuentes"][0]["url"])
+
+    def test_sin_resolver_queda_con_enlace_generico(self):
+        from monitor.sources import es_enlace_especifico
+        ev = self._correr(lambda u: None)
+        self.assertEqual(len(ev), 1)
+        self.assertFalse(es_enlace_especifico(ev[0]["fuentes"][0]["url"]))
+
+    def test_medio_fuera_de_lista_blanca_se_descarta(self):
+        ev = self._correr(lambda u: None)
+        self.assertTrue(all("blogcocina" not in e["fuentes"][0]["url"] for e in ev))
+
+    def test_limpiar_titulo(self):
+        from monitor.google_news import limpiar_titulo
+        self.assertEqual(limpiar_titulo("Atentado en Inzá - El Colombiano - El Colombiano", "El Colombiano"), "Atentado en Inzá")
+
 if __name__ == "__main__":
     unittest.main()

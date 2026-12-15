@@ -23,7 +23,14 @@ from monitor.database import (
 )
 from monitor.geography import geocodificar_texto
 from monitor.render_js import descargar_renderizado, disponible as render_js_disponible
-from monitor.sources import FEEDS_CONFIABLES, FUENTES_HTML_OFICIALES, es_enlace_especifico, validar_fuente
+from monitor import google_news
+from monitor.sources import (
+    FEEDS_CONFIABLES,
+    FUENTES_HTML_OFICIALES,
+    GOOGLE_NEWS_CONSULTAS,
+    es_enlace_especifico,
+    validar_fuente,
+)
 from monitor.verifier import neutralizar_texto, normalizar_tipo_evento
 
 PALABRAS_CLAVE_CONFLICTO = (
@@ -369,6 +376,47 @@ def parsear_feed_xml(contenido_xml: str, fuente_feed: Dict[str, str]) -> List[Di
     return eventos
 
 
+MAX_DECODIFICACIONES_POR_CICLO = 40
+
+
+def procesar_google_news(
+    consulta: str,
+    headers: Dict[str, str],
+    db_path: Optional[Path] = None,
+    presupuesto: Optional[List[int]] = None,
+) -> List[Dict[str, Any]]:
+    """Lee una búsqueda de Google Noticias y devuelve eventos geolocalizables.
+
+    Solo se resuelve el enlace real de las notas que ya parecen un evento válido
+    (palabra clave + lugar + medio de la lista blanca). Si el enlace no se puede
+    resolver, el evento queda con el medio pero sin enlace directo: "sin confirmar".
+    """
+    resp = requests.get(google_news.url_consulta(consulta), headers=headers, timeout=HTTP_TIMEOUT_SECONDS)
+    resp.raise_for_status()
+    root = ET.fromstring(resp.text)
+    if presupuesto is None:
+        presupuesto = [MAX_DECODIFICACIONES_POR_CICLO]
+    eventos: List[Dict[str, Any]] = []
+    for it in google_news.leer_items(root):
+        if not it["enlace_google"] or not it["dominio"] or url_procesada(it["enlace_google"], db_path=db_path):
+            continue
+        fuente = {"nombre": it["medio"] or it["dominio"], "dominio": it["dominio"]}
+        pub = _parsear_fecha_rss(it["fecha"])
+        previo = _evento_desde_texto(it["titulo"], "", "", pub, fuente)  # enlace genérico (portada)
+        if previo is None:
+            marcar_url_procesada(it["enlace_google"], db_path=db_path)
+            continue
+        evento = previo
+        if presupuesto[0] > 0 and google_news.disponible():
+            presupuesto[0] -= 1
+            real = google_news.resolver_enlace(it["enlace_google"])
+            if real and google_news.dominio_de(real).endswith(it["dominio"]):
+                evento = _evento_desde_texto(it["titulo"], "", real, pub, fuente) or previo
+        marcar_url_procesada(it["enlace_google"], db_path=db_path)
+        eventos.append(evento)
+    return eventos
+
+
 def ejecutar_ciclo_ingesta(
     db_path: Optional[Path] = None,
     modo: str = "automatico_rss",
@@ -383,11 +431,17 @@ def ejecutar_ciclo_ingesta(
     cruzados = 0
     rechazados = 0
 
-    todas_las_fuentes = list(FEEDS_CONFIABLES) + list(FUENTES_HTML_OFICIALES)
+    consultas_gn = [
+        {"nombre": f"Google Noticias: {q}", "tipo": "gnews", "consulta": q} for q in GOOGLE_NEWS_CONSULTAS
+    ]
+    todas_las_fuentes = list(FEEDS_CONFIABLES) + list(FUENTES_HTML_OFICIALES) + consultas_gn
+    presupuesto_gn = [MAX_DECODIFICACIONES_POR_CICLO]
     for feed in todas_las_fuentes:
         try:
             if feed.get("tipo") == "html":
                 candidatos = procesar_fuente_html(feed, headers, db_path=db_path)
+            elif feed.get("tipo") == "gnews":
+                candidatos = procesar_google_news(feed["consulta"], headers, db_path=db_path, presupuesto=presupuesto_gn)
             else:
                 resp = requests.get(feed["url"], headers=headers, timeout=HTTP_TIMEOUT_SECONDS)
                 resp.raise_for_status()
