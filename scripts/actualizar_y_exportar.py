@@ -18,6 +18,7 @@ for ruta in (ROOT, ROOT / "scripts"):
     if str(ruta) not in sys.path:
         sys.path.insert(0, str(ruta))
 
+from actualizar_capas import actualizar_todo as actualizar_capas  # noqa: E402
 from export_static import exportar_docs  # noqa: E402
 from monitor.database import (  # noqa: E402
     init_db,
@@ -99,6 +100,7 @@ def main() -> None:
     resumen = ejecutar_ciclo_ingesta(modo="github_actions")
     print("Ingesta:", json.dumps(resumen, ensure_ascii=False))
     print(f"Historial guardado: {guardar_historial()} eventos; URLs guardadas: {guardar_urls()}")
+    actualizar_capas()  # coca e incautaciones desde datos.gov.co (si falla, se conserva lo anterior)
     exportar_docs()
 
 

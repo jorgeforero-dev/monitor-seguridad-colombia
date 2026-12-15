@@ -590,3 +590,29 @@ class FiltroDeAtaquesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CapasDatosAbiertosTests(unittest.TestCase):
+    def test_procesar_coca_detecta_ultimo_anio(self):
+        from scripts.actualizar_capas import procesar_coca
+        filas = [
+            {"codmpio": "52835", "_2020": "8832.9", "_2022": "20719.9", "_2024": "31300.4", "_2025": "0"},
+            {"codmpio": "5001", "_2020": "0", "_2022": "0", "_2024": "0"},
+        ]
+        r = procesar_coca(filas)
+        self.assertEqual(r["anios"], [2020, 2022, 2024])
+        self.assertEqual(r["mpios"], {"52835": [8833, 20720, 31300]})
+
+    def test_procesar_incautaciones_separa_exterior(self):
+        from scripts.actualizar_capas import procesar_incautaciones
+        filas = [
+            {"cod_muni": "52835", "municipio": "TUMACO", "kg": "61280.4"},
+            {"cod_muni": "05001", "municipio": "MEDELLIN", "kg": "1.2"},
+            {"cod_muni": "2180101", "municipio": "ECUADOR", "kg": "197500"},
+            {"cod_muni": "1111", "municipio": "AGUAS INTERNACIONALES", "kg": "63621"},
+        ]
+        r = procesar_incautaciones(filas, "2026-10-31T00:00:00.000")
+        self.assertEqual(r["periodo"], "2025-01-01 a 2026-10-31")
+        self.assertEqual(r["mpios"], {"52835": 61280})
+        self.assertEqual(r["total_exterior_kg"], 261121)
+        self.assertEqual(r["exterior"][0], ["ECUADOR", 197500])

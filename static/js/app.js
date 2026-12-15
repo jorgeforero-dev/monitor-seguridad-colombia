@@ -14,6 +14,8 @@ const ESTADO = {
   capaMarcadores: null,
   capaCalor: null,
   capaCoca: null,
+  capaIncaut: null,
+  datosIncaut: null,
   datosCoca: null,
   capaJurisdicciones: null,
   capaCentros: null,
@@ -114,6 +116,9 @@ function inicializarMapa() {
   ESTADO.capaDepartamentos = L.layerGroup().addTo(mapa);
   ESTADO.capaMunicipios = L.layerGroup();
   ESTADO.capaCoca = L.layerGroup();
+  ESTADO.capaIncaut = L.layerGroup();
+  mapa.createPane("incautPane");
+  mapa.getPane("incautPane").style.zIndex = 450;
   mapa.createPane("cocaPane");
   mapa.getPane("cocaPane").style.zIndex = 399; // debajo del mapa de calor y de los límites
   ESTADO.capaJurisdicciones = L.layerGroup();
@@ -368,8 +373,8 @@ async function asegurarCapaCoca() {
       const p = f.properties, v = coca[p.MPIOS];
       layer.bindTooltip(
         `<strong>${escaparHtml(p.NOMBRE_MPI_CLEAN || p.NOMBRE_MPI)}</strong> (${escaparHtml(p.NOMBRE_DPT_CLEAN || p.NOMBRE_DPT)})<br/>` +
-        `Coca: <strong>${v[2].toLocaleString("es-CO")} ha</strong> (2024)<br/>` +
-        `<small>2022: ${v[1].toLocaleString("es-CO")} ha · 2020: ${v[0].toLocaleString("es-CO")} ha</small>`,
+        `Coca: <strong>${v[2].toLocaleString("es-CO")} ha</strong> (${ESTADO.datosCoca.anios[2]})<br/>` +
+        `<small>${ESTADO.datosCoca.anios[1]}: ${v[1].toLocaleString("es-CO")} ha · ${ESTADO.datosCoca.anios[0]}: ${v[0].toLocaleString("es-CO")} ha</small>`,
         { sticky: true }
       );
     },
@@ -403,8 +408,55 @@ function renderizarPanelCoca() {
   el.innerHTML = `
     <p><strong>${conCoca}</strong> de ${total} eventos visibles ocurrieron en municipios con coca (${coca ? Object.keys(coca).length : 0} municipios de 1.122 tienen).
     <small>Es solo un cruce descriptivo: no prueba causalidad y los eventos vienen de prensa.</small></p>
-    <table class="coca-tabla"><thead><tr><th>Municipio</th><th>ha 2024</th><th>Eventos</th></tr></thead><tbody>${filas}</tbody></table>
+    <table class="coca-tabla"><thead><tr><th>Municipio</th><th>ha ${ESTADO.datosCoca.anios[2]}</th><th>Eventos</th></tr></thead><tbody>${filas}</tbody></table>
     <small>Fuente: MinJusticia / UNODC-SIMCI (datos.gov.co). ${sinMatch ? sinMatch + " eventos sin municipio identificable." : ""}</small>`;
+}
+
+// ---- Capa de incautaciones de cocaína por municipio (MinDefensa, datos.gov.co) ----
+async function asegurarCapaIncaut() {
+  if (ESTADO.datosIncaut) return;
+  const [ri, rg] = await Promise.all([
+    fetch("static/data/incautaciones.json"),
+    ESTADO.geoMpiosData ? Promise.resolve(null) : fetch("static/data/colombia_municipios.geojson"),
+  ]);
+  ESTADO.datosIncaut = await ri.json();
+  if (rg) ESTADO.geoMpiosData = await rg.json();
+  const inc = ESTADO.datosIncaut.mpios;
+  ESTADO.geoMpiosData.features.forEach((f) => {
+    const kg = inc[f.properties.MPIOS];
+    if (!kg || kg < 1000) return; // se dibujan los municipios con 1.000 kg o más
+    const c = L.geoJSON(f).getBounds().getCenter();
+    const radio = Math.min(20, Math.max(5, Math.sqrt(kg) / 12));
+    const m = L.circleMarker(c, {
+      pane: "incautPane", radius: radio, color: "#111827", weight: 2,
+      fillColor: "#ffffff", fillOpacity: 0.25, dashArray: "3 3",
+    });
+    m.bindTooltip(
+      `<strong>${escaparHtml(f.properties.NOMBRE_MPI_CLEAN || f.properties.NOMBRE_MPI)}</strong> (${escaparHtml(f.properties.NOMBRE_DPT_CLEAN || f.properties.NOMBRE_DPT)})<br/>` +
+      `Incautado: <strong>${kg.toLocaleString("es-CO")} kg</strong> de cocaína`,
+      { sticky: true }
+    );
+    ESTADO.capaIncaut.addLayer(m);
+  });
+}
+
+function renderizarPanelIncaut() {
+  const el = document.getElementById("incaut-panel");
+  if (!el || !ESTADO.datosIncaut || !ESTADO.geoMpiosData) return;
+  const d = ESTADO.datosIncaut, nombre = {};
+  ESTADO.geoMpiosData.features.forEach((f) => { nombre[f.properties.MPIOS] = f.properties.NOMBRE_MPI_CLEAN || f.properties.NOMBRE_MPI; });
+  const fmt = (n) => n.toLocaleString("es-CO");
+  const top = Object.entries(d.mpios).sort((a, b) => b[1] - a[1]).slice(0, 6)
+    .map(([c, kg]) => `<tr><td>${escaparHtml(nombre[c] || c)}</td><td>${fmt(kg)}</td></tr>`).join("");
+  const ext = d.exterior.slice(0, 6)
+    .map(([n, kg]) => `<tr><td>${escaparHtml(n.charAt(0) + n.slice(1).toLowerCase())}</td><td>${fmt(kg)}</td></tr>`).join("");
+  const pct = Math.round(100 * d.total_exterior_kg / (d.total_exterior_kg + d.total_colombia_kg));
+  el.innerHTML = `
+    <p>Periodo ${escaparHtml(d.periodo)}. En municipios de Colombia: <strong>${fmt(d.total_colombia_kg)} kg</strong>.
+    Reportado en el exterior o aguas internacionales (con apoyo de la Fuerza Pública): <strong>${fmt(d.total_exterior_kg)} kg</strong> (${pct} %).</p>
+    <table class="coca-tabla"><thead><tr><th>Municipio</th><th>kg</th></tr></thead><tbody>${top}</tbody></table>
+    <table class="coca-tabla"><thead><tr><th>Exterior</th><th>kg</th></tr></thead><tbody>${ext}</tbody></table>
+    <small>Un decomiso muestra dónde se interceptó la droga, no dónde se produjo ni qué ruta siguió. Fuente: MinDefensa (datos.gov.co). Círculos: municipios con 1.000 kg o más.</small>`;
 }
 
 function obtenerFiltrosActuales() {
@@ -986,6 +1038,19 @@ function enlazarEventosUI() {
       panel.hidden = false;
     } else {
       ESTADO.mapa.removeLayer(ESTADO.capaCoca);
+      panel.hidden = true;
+    }
+  });
+
+  document.getElementById("layer-incaut").addEventListener("change", async (e) => {
+    const panel = document.getElementById("incaut-panel");
+    if (e.target.checked) {
+      await asegurarCapaIncaut();
+      ESTADO.mapa.addLayer(ESTADO.capaIncaut);
+      renderizarPanelIncaut();
+      panel.hidden = false;
+    } else {
+      ESTADO.mapa.removeLayer(ESTADO.capaIncaut);
       panel.hidden = true;
     }
   });
