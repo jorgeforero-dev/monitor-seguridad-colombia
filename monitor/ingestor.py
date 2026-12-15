@@ -33,31 +33,47 @@ from monitor.sources import (
 )
 from monitor.verifier import neutralizar_texto, normalizar_tipo_evento
 
+# Solo cuentan las ACCIONES violentas. Nombrar a un actor (Ejército, ELN, disidencias...) no
+# basta: así se evitan notas de gestión, campañas u operativos que no son ataques.
 PALABRAS_CLAVE_CONFLICTO = (
     "ataque",
+    "ataques",
     "atentado",
+    "atentados",
     "explosivo",
     "explosivos",
+    "explosión",
     "carro bomba",
     "moto bomba",
-    "cilindro",
+    "cilindros bomba",
     "emboscada",
     "hostigamiento",
+    "hostigamientos",
     "combate",
     "combates",
     "enfrentamiento",
+    "enfrentamientos",
     "confrontación",
     "incursión",
-    "dron",
-    "drones",
-    "estación de policía",
-    "subestación",
-    "ejército",
-    "batallón",
-    "disidencias",
-    "eln",
-    "clan del golfo",
-    "gao",
+    "ataque con dron",
+    "ataque con drones",
+    "dron explosivo",
+    "drones explosivos",
+    "dron cargado",
+    "drones cargados",
+    "asalto a la estación",
+    "toma guerrillera",
+)
+
+# Verbos de gestión o prevención: si aparecen sin una acción fuerte, la nota no es un ataque.
+_RE_CONTEXTO_NO_ATAQUE = re.compile(
+    r"\b(?:neutraliz\w*|desactiv\w*|previen\w*|prevenir|invita\w*|sensibiliz\w*|campañ\w*|"
+    r"capacitaci\w*|ceremonia|condecor\w*|inaugur\w*|fortalece\w*|incaut\w*)\b",
+    re.IGNORECASE,
+)
+_RE_ACCION_FUERTE = re.compile(
+    r"\b(?:ataque|ataques|atentado|atentados|emboscada|hostigamiento|hostigamientos|combates?|enfrentamientos?)\b",
+    re.IGNORECASE,
 )
 
 # Coincidencia por palabra completa: evita falsos positivos como "gao" en "Gaona".
@@ -65,6 +81,15 @@ _RE_CLAVES_CONFLICTO = re.compile(
     r"\b(?:" + "|".join(re.escape(p) for p in PALABRAS_CLAVE_CONFLICTO) + r")\b",
     re.IGNORECASE,
 )
+
+
+def es_nota_de_ataque(titulo: str, resumen: str = "") -> bool:
+    """True si el texto describe una acción violenta (y no un operativo, campaña o gestión)."""
+    if not _RE_CLAVES_CONFLICTO.search(f"{titulo}. {resumen}"):
+        return False
+    if _RE_CONTEXTO_NO_ATAQUE.search(titulo) and not _RE_ACCION_FUERTE.search(titulo):
+        return False
+    return True
 
 
 def _limpiar_html(texto: str) -> str:
@@ -125,7 +150,7 @@ def _evento_desde_texto(
 ) -> Optional[Dict[str, Any]]:
     """Convierte una nota (RSS o HTML) en un reporte de evento si es violenta, de fuente confiable y geolocalizable."""
     texto_completo = f"{titulo}. {resumen}"
-    if not _RE_CLAVES_CONFLICTO.search(texto_completo):
+    if not es_nota_de_ataque(titulo, resumen):
         return None
 
     # Verificación estricta de fuente contra lista blanca

@@ -113,6 +113,10 @@ function inicializarMapa() {
   ESTADO.capaMunicipios = L.layerGroup();
   ESTADO.capaJurisdicciones = L.layerGroup();
   ESTADO.capaCentros = L.layerGroup();
+  // Panel propio para los puntos: queda por encima de los polígonos de departamentos y
+  // municipios, que de otro modo interceptan el clic y el detalle del evento no se abre.
+  mapa.createPane("marcadores");
+  mapa.getPane("marcadores").style.zIndex = 620;
   ESTADO.capaMarcadores = L.layerGroup().addTo(mapa);
   ESTADO.mapa = mapa;
 
@@ -451,6 +455,7 @@ function renderizarMapa() {
     const radio = Math.min(14, Math.max(7, 6 + Math.sqrt(totalAfectados)));
 
     const marker = L.circleMarker([inc.latitud, inc.longitud], {
+      pane: "marcadores",
       radius: radio,
       color: esConfirmado ? "#ffffff" : "#fbbf24",
       weight: esConfirmado ? 2.2 : 2.6,

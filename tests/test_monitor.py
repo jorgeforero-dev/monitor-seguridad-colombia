@@ -571,5 +571,22 @@ class GoogleNoticiasTests(unittest.TestCase):
         from monitor.google_news import limpiar_titulo
         self.assertEqual(limpiar_titulo("Atentado en Inzá - El Colombiano - El Colombiano", "El Colombiano"), "Atentado en Inzá")
 
+
+class FiltroDeAtaquesTests(unittest.TestCase):
+    def test_no_es_ataque(self):
+        from monitor.ingestor import es_nota_de_ataque
+        self.assertFalse(es_nota_de_ataque("Ejército Nacional invita a denunciar hechos sospechosos para prevenir actos terroristas"))
+        self.assertFalse(es_nota_de_ataque("Autoridades intervienen 14 unidades de producción minera ilegales | Ejército Nacional"))
+        self.assertFalse(es_nota_de_ataque("Ejército neutraliza dispositivo explosivo y previene afectación"))
+
+    def test_si_es_ataque(self):
+        from monitor.ingestor import es_nota_de_ataque
+        self.assertTrue(es_nota_de_ataque("Atentado en Inzá, Cauca, deja más de 40 heridos"))
+        self.assertTrue(es_nota_de_ataque("Ataque con dron deja dos soldados heridos en Argelia"))
+
+    def test_mineria_no_es_mina_antipersonal(self):
+        from monitor.verifier import normalizar_tipo_evento
+        self.assertNotEqual(normalizar_tipo_evento("producción minera ilegal intervenida"), "Ataque con explosivos")
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,13 +51,13 @@ def normalizar_tipo_evento(texto: str) -> str:
         for v in TIPOS_EVENTO_VALIDOS:
             if v.lower() == t:
                 return v
-    if "dron" in t:
+    if re.search(r"\bdron(?:es)?\b", t) and re.search(r"ataque|explosiv|atentado|cargad|hostig|bomba|derrib", t):
         return "Ataque con dron explosivo"
     if "emboscad" in t:
         return "Emboscada"
     if "hostigam" in t or "ráfaga" in t or "rafaga" in t:
         return "Hostigamiento"
-    if "explosiv" in t or "carro bomba" in t or "moto bomba" in t or "cilindro" in t or "tatuco" in t or "granada" in t or "atentado" in t or "mina" in t:
+    if "explosiv" in t or "carro bomba" in t or "moto bomba" in t or "cilindro" in t or "tatuco" in t or "granada" in t or "atentado" in t or re.search(r"\bminas?\s+(antipersonal|terrestre|quiebrapatas)|campo minado", t):
         if "infraestructura" in t or "oleoducto" in t or "puente" in t or "torre" in t:
             return "Atentado contra infraestructura"
         return "Ataque con explosivos"

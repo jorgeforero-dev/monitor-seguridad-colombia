@@ -27,7 +27,8 @@ from monitor.database import (  # noqa: E402
     registrar_o_cruzar_incidente,
 )
 from monitor.geography import geocodificar_texto  # noqa: E402
-from monitor.ingestor import ejecutar_ciclo_ingesta  # noqa: E402
+from monitor.ingestor import ejecutar_ciclo_ingesta, es_nota_de_ataque  # noqa: E402
+from monitor.verifier import normalizar_tipo_evento  # noqa: E402
 
 ARCHIVO_HISTORIAL = ROOT / "data" / "incidentes_ingestados.json"
 ARCHIVO_URLS = ROOT / "data" / "urls_procesadas.json"
@@ -40,6 +41,11 @@ def reimportar_historial() -> int:
     previos = json.loads(ARCHIVO_HISTORIAL.read_text(encoding="utf-8"))
     importados = 0
     for inc in previos:
+        # Depuración con las reglas actuales: se descartan notas que no son ataques
+        # (operativos, campañas) y se reclasifica el tipo de evento.
+        if not es_nota_de_ataque(inc.get("titulo", ""), inc.get("descripcion_neutral", "")):
+            continue
+        inc = {**inc, "tipo_evento": normalizar_tipo_evento(f"{inc.get('titulo', '')}. {inc.get('descripcion_neutral', '')}")}
         if inc.get("municipio") == "Colombia":
             # Error antiguo: "Colombia" (Huila) se tomaba como lugar del hecho. Se vuelve a ubicar
             # con el titular; si no nombra un lugar concreto, el evento se descarta.
