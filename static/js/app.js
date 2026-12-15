@@ -115,7 +115,7 @@ function inicializarMapa() {
   ESTADO.capaMunicipios = L.layerGroup();
   ESTADO.capaCoca = L.layerGroup();
   mapa.createPane("cocaPane");
-  mapa.getPane("cocaPane").style.zIndex = 410;
+  mapa.getPane("cocaPane").style.zIndex = 399; // debajo del mapa de calor y de los límites
   ESTADO.capaJurisdicciones = L.layerGroup();
   ESTADO.capaCentros = L.layerGroup();
   // Panel propio para los puntos: queda por encima de los polígonos de departamentos y
